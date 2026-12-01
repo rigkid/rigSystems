@@ -34,7 +34,10 @@ constexpr float kOrbitPitchLimit = 1.551f;
  * plane). With `viewH` set, pan tracks the screen so DPI and zoom stay natural;
  * otherwise it uses a radius heuristic. `dolly` / `wheel` zoom: perspective
  * dollies `radius`; orthographic scales `CCamera::orthoHeight` and leaves
- * `radius` as the clip standoff. `wheel` applies when `blocked`. `blocked`
+ * `radius` as the clip standoff. A notch is 10% at overview scale and grows
+ * as millimetres per pixel fall, so a close view does not stall. Tumble
+ * stays a turntable: yaw around world up, pitch toward the top. `wheel`
+ * applies when `blocked`. `blocked`
  * clears an in-progress drag (gizmo, UI, off-bed). With `havePivot`, orbit
  * tumbles about `pivot` (captured at press) and wheel zoom anchors on it, so
  * the content under the cursor keeps its screen position.
@@ -46,6 +49,8 @@ constexpr float kOrbitPitchLimit = 1.551f;
 struct OrbitNavFrame {
 	float mouseX = 0.f;
 	float mouseY = 0.f;
+	/// Dolly steps (positive zooms in). Input cookers fold Ctrl +/- key
+	/// presses in here too, for machines without a scroll wheel.
 	float wheel = 0.f;
 	bool blocked = false;
 	bool orbit = false;
@@ -94,15 +99,17 @@ void orbitNavigate(rigkit::MEcs& ecs, entt::entity cam, const OrbitNavFrame& fra
 
 /**
  * @brief Pose `CTransform` from `COrbitDrive` (clamps pitch / radius).
- * @details Writes near / far from the standoff so ortho zoom cannot hide the
- * scene behind the clip planes. `lookAt` uses `worldUp`.
+ * @details Writes near / far from the standoff so a zoom cannot hide the
+ * scene behind the clip planes, and so perspective keeps its depth steps
+ * on the subject instead of the empty gap in front of it. `lookAt` uses
+ * `worldUp`.
  */
 void orbitApply(rigkit::MEcs& ecs, entt::entity cam);
 
 /**
  * @brief World pivot under a viewport point, for `OrbitNavFrame::pivot`.
  * @details Casts the pixel ray from `cam` (`ndcX` / `ndcY` in -1..1, +Y up;
- * works for perspective and ortho). Hit the ground plane through `target`
+ * works for perspective and ortho). Hits the ground plane through `target`
  * (normal = `worldUp`) when the ray lands in front at sane range; otherwise
  * the view plane through `COrbitDrive::target`. Convert widget Y with
  * `presentNdcYFromWidgetLocal` — do not invent a third NDC map.

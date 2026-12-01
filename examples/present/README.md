@@ -12,8 +12,8 @@ plain data - the hierarchy carries them.
 
 ```bash
 cmake -S . -B build
-cmake --build build --target present
-./build/bin/present/present
+cmake --build build --target example-present
+./build/bin/example-present
 ```
 
 Set `RIGKIT_DIR` if the host is not four levels above this folder.

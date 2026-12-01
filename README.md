@@ -16,7 +16,7 @@ Orbit mouse nav (not a system - needs a per-frame input POD): `rig::orbitNavigat
 
 ```bash
 cmake -S examples/present -B examples/present/build
-cmake --build examples/present/build --target present
+cmake --build examples/present/build --target example-present
 ```
 
 ## Style

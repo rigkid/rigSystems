@@ -553,6 +553,13 @@ bool serializeMesh(entt::registry& reg, entt::entity e, ordered_json& j) {
 		}
 		j["texcoords"] = std::move(uvs);
 	}
+	if (!m.normals.empty()) {
+		ordered_json ns = ordered_json::array();
+		for (const auto& n : m.normals) {
+			ns.push_back(vec3ToJson(n));
+		}
+		j["normals"] = std::move(ns);
+	}
 	return true;
 }
 
@@ -603,6 +610,22 @@ bool deserializeMesh(entt::registry& reg, entt::entity e, const ordered_json& j)
 			for (const auto& t : uvs) {
 				m.texcoords.push_back(vec2FromJson(t));
 			}
+		}
+	}
+	if (j.contains("normals") && j["normals"].is_array() && !j["normals"].empty()) {
+		const auto& ns = j["normals"];
+		if (ns[0].is_number()) {
+			for (size_t i = 0; i + 2 < ns.size(); i += 3) {
+				m.normals.emplace_back(ns[i].get<float>(), ns[i + 1].get<float>(),
+									   ns[i + 2].get<float>());
+			}
+		} else {
+			for (const auto& n : ns) {
+				m.normals.push_back(vec3FromJson(n));
+			}
+		}
+		if (m.normals.size() != m.positions.size()) {
+			m.normals.clear();
 		}
 	}
 	if (!m.loopSizes.empty()) {

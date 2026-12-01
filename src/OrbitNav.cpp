@@ -30,6 +30,39 @@ bool cameraIsOrtho(rigkit::MEcs& ecs, entt::entity cam) {
 			   rigkit::ecs::CCamera::Projection::Orthographic;
 }
 
+// A framed bed is about this many millimetres per pixel. Tighter views take
+// larger zoom notches and a slower tumble.
+constexpr float kOverviewMmPerPx = 0.25f;
+
+float viewMmPerPixel(const rigkit::ecs::CCamera* cam, float distance, float viewH) {
+	const float dist = std::max(distance, 1e-4f);
+	if (!cam || viewH <= 1.f) {
+		return dist * 0.0025f;
+	}
+	if (cam->projection == rigkit::ecs::CCamera::Projection::Orthographic) {
+		return std::max(cam->orthoHeight, 1e-4f) / viewH;
+	}
+	const float halfFov = glm::radians(cam->fovYDegrees) * 0.5f;
+	return (2.f * dist * std::tan(halfFov)) / viewH;
+}
+
+// Distance that sets zoom / tumble speed: the pivot under the cursor when we
+// have one, otherwise the orbit standoff. Ortho uses orthoHeight.
+float subjectDistance(rigkit::MEcs& ecs, entt::entity cam, const rigkit::ecs::COrbitDrive& orbit,
+					  const OrbitNavFrame& frame, const rigkit::ecs::CCamera* camPod) {
+	if (camPod && camPod->projection == rigkit::ecs::CCamera::Projection::Orthographic) {
+		return std::max(camPod->orthoHeight, 1e-4f);
+	}
+	if (frame.havePivot && ecs.hasComponent<rigkit::ecs::CTransform>(cam)) {
+		const float d =
+			glm::length(ecs.getComponent<rigkit::ecs::CTransform>(cam).position - frame.pivot);
+		if (d > 1e-4f) {
+			return d;
+		}
+	}
+	return std::max(orbit.radius, 1e-3f);
+}
+
 void syncOrbitClips(rigkit::MEcs& ecs, entt::entity cam, const rigkit::ecs::COrbitDrive& orbit) {
 	if (!ecs.hasComponent<rigkit::ecs::CCamera>(cam)) {
 		return;
@@ -42,7 +75,13 @@ void syncOrbitClips(rigkit::MEcs& ecs, entt::entity cam, const rigkit::ecs::COrb
 		camPod.farClip =
 			std::max(1000.f, poseDist + 4.f * std::max(camPod.orthoHeight, orbit.radius));
 	} else {
-		camPod.nearClip = std::max(0.05f, orbit.radius * 0.001f);
+		// Depth step at the pivot is about radius / (nearRatio * 2^bits).
+		// Five percent of the standoff keeps that step under the gap between
+		// overlapping beads, so a zoom does not let the underside show
+		// through. The rest stays in front of the near plane, so a dolly
+		// does not clip a bump until the eye is inside the part. Far stays
+		// wide enough for a printer-sized bed.
+		camPod.nearClip = std::max(1e-3f, orbit.radius * 0.05f);
 		camPod.farClip = std::max(2000.f, orbit.radius * 12.f);
 	}
 }
@@ -124,27 +163,25 @@ void orbitNavigate(rigkit::MEcs& ecs, entt::entity cam, const OrbitNavFrame& fra
 	// Wheel is not a drag - apply even when gizmo/UI blocked the buttons.
 	if (std::fabs(frame.wheel) > 1e-4f) {
 		orbit.enabled = false;
-		float factor = frame.wheel > 0.f ? 0.9f : 1.1f;
-		if (frame.havePivot && factor < 1.f) {
-			// Zoom-to-cursor scales eye-to-pivot; stop before the near plane eats
-			// the detail under the mouse (same rule Toolpath used pre-OrbitNav).
-			constexpr float kMinPivotStandoffMm = 2.f;
-			const glm::vec3 eye = ecs.hasComponent<rigkit::ecs::CTransform>(cam)
-									  ? ecs.getComponent<rigkit::ecs::CTransform>(cam).position
-									  : orbitEye(orbit);
-			const float dist = glm::length(eye - frame.pivot);
-			if (dist > 1e-6f) {
-				factor = std::max(factor, std::min(kMinPivotStandoffMm / dist, 1.f));
-			}
+		const rigkit::ecs::CCamera* camPod = nullptr;
+		if (ecs.hasComponent<rigkit::ecs::CCamera>(cam)) {
+			camPod = &ecs.getComponent<rigkit::ecs::CCamera>(cam);
 		}
+		const float dist = subjectDistance(ecs, cam, orbit, frame, camPod);
+		const float mmPerPx = viewMmPerPixel(camPod, dist, frame.viewH);
+		// 10% at overview. Closer views compound extra notches so the picture
+		// still changes when the subject already fills the frame. Cap a flick.
+		const float gain = std::clamp(kOverviewMmPerPx / std::max(mmPerPx, 1e-5f), 1.f, 4.f);
+		const float steps = std::clamp(frame.wheel * gain, -12.f, 12.f);
+		const float factor = std::pow(0.9f, steps);
 		if (frame.havePivot) {
 			// Zoom anchored under the cursor: scale the rig about the pivot so
 			// the picked point keeps its screen position.
 			orbit.target = frame.pivot + (orbit.target - frame.pivot) * factor;
 		}
 		if (cameraIsOrtho(ecs, cam)) {
-			auto& camPod = ecs.getComponent<rigkit::ecs::CCamera>(cam);
-			camPod.orthoHeight = std::max(0.05f, camPod.orthoHeight * factor);
+			auto& orthoCam = ecs.getComponent<rigkit::ecs::CCamera>(cam);
+			orthoCam.orthoHeight = std::max(1e-4f, orthoCam.orthoHeight * factor);
 		} else {
 			orbit.radius *= factor;
 		}
@@ -173,7 +210,7 @@ void orbitNavigate(rigkit::MEcs& ecs, entt::entity cam, const OrbitNavFrame& fra
 				const float factor = dy > 0.f ? 1.01f : 0.99f;
 				if (cameraIsOrtho(ecs, cam)) {
 					auto& camPod = ecs.getComponent<rigkit::ecs::CCamera>(cam);
-					camPod.orthoHeight = std::max(0.05f, camPod.orthoHeight * factor);
+					camPod.orthoHeight = std::max(1e-4f, camPod.orthoHeight * factor);
 				} else {
 					orbit.radius *= factor;
 				}
@@ -181,29 +218,27 @@ void orbitNavigate(rigkit::MEcs& ecs, entt::entity cam, const OrbitNavFrame& fra
 				glm::vec3 right{};
 				glm::vec3 up{};
 				orbitViewAxes(orbit, right, up);
-				float worldPerPixel = orbit.radius * 0.0025f;
-				if (frame.viewH > 1.f && ecs.hasComponent<rigkit::ecs::CCamera>(cam)) {
-					const auto& camPod = ecs.getComponent<rigkit::ecs::CCamera>(cam);
-					if (camPod.projection == rigkit::ecs::CCamera::Projection::Orthographic) {
-						worldPerPixel = camPod.orthoHeight / frame.viewH;
-					} else {
-						const float halfFov = glm::radians(camPod.fovYDegrees) * 0.5f;
-						worldPerPixel = (2.f * orbit.radius * std::tan(halfFov)) / frame.viewH;
-					}
-				}
+				const rigkit::ecs::CCamera* camPod =
+					ecs.hasComponent<rigkit::ecs::CCamera>(cam)
+						? &ecs.getComponent<rigkit::ecs::CCamera>(cam)
+						: nullptr;
+				// Slide by the further of the standoff and the point under the
+				// cursor, so a close dolly does not freeze the truck.
+				const float dist =
+					std::max(orbit.radius, subjectDistance(ecs, cam, orbit, frame, camPod));
+				const float worldPerPixel = viewMmPerPixel(camPod, dist, frame.viewH);
 				orbit.target +=
 					orbitTruckDelta(frame.presentOrigin, right, up, dx, dy, worldPerPixel);
 			} else {
 				// Drag right swings the eye right (yaw -dx). Drag down raises the
-				// eye (pitch +dy) for this spherical drive. Soften when ortho is
-				// zoomed in so a tight frame does not fling the view.
+				// eye (pitch +dy): horizontal orbit turns the front, vertical
+				// orbit raises toward the top. Soften ortho when zoomed in so
+				// a tight frame does not fling.
 				float tumble = 0.005f;
 				if (cameraIsOrtho(ecs, cam) && frame.viewH > 1.f &&
 					ecs.hasComponent<rigkit::ecs::CCamera>(cam)) {
 					const float mmPerPx =
 						ecs.getComponent<rigkit::ecs::CCamera>(cam).orthoHeight / frame.viewH;
-					// Full rate around 0.5 mm/px (overview). Floor so a macro
-					// zoom still tumbles, just not at overview speed.
 					tumble *= std::clamp(mmPerPx / 0.5f, 0.12f, 1.f);
 				}
 				const float dYaw = -dx * tumble;
