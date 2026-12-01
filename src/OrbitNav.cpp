@@ -31,7 +31,7 @@ bool cameraIsOrtho(rigkit::MEcs& ecs, entt::entity cam) {
 }
 
 // A framed bed is about this many millimetres per pixel. Tighter views take
-// larger zoom notches and a slower tumble.
+// larger zoom notches.
 constexpr float kOverviewMmPerPx = 0.25f;
 
 float viewMmPerPixel(const rigkit::ecs::CCamera* cam, float distance, float viewH) {
@@ -46,8 +46,8 @@ float viewMmPerPixel(const rigkit::ecs::CCamera* cam, float distance, float view
 	return (2.f * dist * std::tan(halfFov)) / viewH;
 }
 
-// Distance that sets zoom / tumble speed: the pivot under the cursor when we
-// have one, otherwise the orbit standoff. Ortho uses orthoHeight.
+// Distance that sets zoom speed: the pivot under the cursor when we have
+// one, otherwise the orbit standoff. Ortho uses orthoHeight.
 float subjectDistance(rigkit::MEcs& ecs, entt::entity cam, const rigkit::ecs::COrbitDrive& orbit,
 					  const OrbitNavFrame& frame, const rigkit::ecs::CCamera* camPod) {
 	if (camPod && camPod->projection == rigkit::ecs::CCamera::Projection::Orthographic) {
@@ -218,15 +218,11 @@ void orbitNavigate(rigkit::MEcs& ecs, entt::entity cam, const OrbitNavFrame& fra
 				glm::vec3 right{};
 				glm::vec3 up{};
 				orbitViewAxes(orbit, right, up);
-				const rigkit::ecs::CCamera* camPod =
-					ecs.hasComponent<rigkit::ecs::CCamera>(cam)
-						? &ecs.getComponent<rigkit::ecs::CCamera>(cam)
-						: nullptr;
-				// Slide by the further of the standoff and the point under the
-				// cursor, so a close dolly does not freeze the truck.
-				const float dist =
-					std::max(orbit.radius, subjectDistance(ecs, cam, orbit, frame, camPod));
-				const float worldPerPixel = viewMmPerPixel(camPod, dist, frame.viewH);
+				const float worldPerPixel =
+					viewMmPerPixel(ecs.hasComponent<rigkit::ecs::CCamera>(cam)
+									   ? &ecs.getComponent<rigkit::ecs::CCamera>(cam)
+									   : nullptr,
+								   orbit.radius, frame.viewH);
 				orbit.target +=
 					orbitTruckDelta(frame.presentOrigin, right, up, dx, dy, worldPerPixel);
 			} else {
