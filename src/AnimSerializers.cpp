@@ -10,10 +10,12 @@
 #include "CModLfo.h"
 #include "CTween.h"
 #include "EntityIdRemap.h"
+#include "SpatialFrameConvert.h"
 #include "core/TypeJson.h"
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace rigkit {
@@ -466,6 +468,91 @@ void resolveTrack(entt::registry& reg, const std::unordered_map<std::string, ent
 	}
 }
 
+void convertBindFrame(entt::registry& reg, const std::unordered_set<entt::entity>& members,
+					  const project::SpatialFrameConversion& conv) {
+	for (auto e : reg.view<ecs::CAnimBind>()) {
+		if (!members.count(e)) {
+			continue;
+		}
+		auto& b = reg.get<ecs::CAnimBind>(e);
+		if (b.hasPosition) {
+			b.position = conv.point(b.position);
+		}
+		if (b.hasRotation) {
+			b.rotation = conv.rotation(b.rotation);
+		}
+		if (b.hasScale) {
+			b.scale = conv.scaleVec(b.scale);
+		}
+	}
+}
+
+void convertSkinFrame(entt::registry& reg, const std::unordered_set<entt::entity>& members,
+					  const project::SpatialFrameConversion& conv) {
+	for (auto e : reg.view<ecs::CAnimSkin>()) {
+		if (!members.count(e)) {
+			continue;
+		}
+		auto& s = reg.get<ecs::CAnimSkin>(e);
+		for (size_t i = 0; i + 15 < s.inverseBind.size(); i += 16) {
+			glm::mat4 m(1.f);
+			for (int c = 0; c < 4; ++c) {
+				for (int r = 0; r < 4; ++r) {
+					m[c][r] = s.inverseBind[i + static_cast<size_t>(c * 4 + r)];
+				}
+			}
+			const glm::mat4 out = conv.inverseBind(m);
+			for (int c = 0; c < 4; ++c) {
+				for (int r = 0; r < 4; ++r) {
+					s.inverseBind[i + static_cast<size_t>(c * 4 + r)] = out[c][r];
+				}
+			}
+		}
+	}
+}
+
+void convertTrackFrame(entt::registry& reg, const std::unordered_set<entt::entity>& members,
+					   const project::SpatialFrameConversion& conv) {
+	for (auto e : reg.view<ecs::CAnimTrack>()) {
+		auto& t = reg.get<ecs::CAnimTrack>(e);
+		const bool inFrame =
+			t.target != entt::null ? (members.count(t.target) > 0) : (members.count(e) > 0);
+		if (!inFrame) {
+			continue;
+		}
+		if ((t.propertyKey == "position" || t.propertyKey == "rig.spatial.transform.position") &&
+			t.stride == 3) {
+			for (size_t i = 0; i + 2 < t.values.size(); i += 3) {
+				const glm::vec3 p =
+					conv.point(glm::vec3(t.values[i], t.values[i + 1], t.values[i + 2]));
+				t.values[i] = p.x;
+				t.values[i + 1] = p.y;
+				t.values[i + 2] = p.z;
+			}
+		} else if ((t.propertyKey == "rotation" ||
+					t.propertyKey == "rig.spatial.transform.rotation") &&
+				   t.stride == 4) {
+			for (size_t i = 0; i + 3 < t.values.size(); i += 4) {
+				const glm::quat q = conv.rotation(
+					glm::quat(t.values[i + 3], t.values[i], t.values[i + 1], t.values[i + 2]));
+				t.values[i] = q.x;
+				t.values[i + 1] = q.y;
+				t.values[i + 2] = q.z;
+				t.values[i + 3] = q.w;
+			}
+		} else if ((t.propertyKey == "scale" || t.propertyKey == "rig.spatial.transform.scale") &&
+				   t.stride == 3) {
+			for (size_t i = 0; i + 2 < t.values.size(); i += 3) {
+				const glm::vec3 s =
+					conv.scaleVec(glm::vec3(t.values[i], t.values[i + 1], t.values[i + 2]));
+				t.values[i] = s.x;
+				t.values[i + 1] = s.y;
+				t.values[i + 2] = s.z;
+			}
+		}
+	}
+}
+
 } // namespace
 
 namespace anim {
@@ -482,13 +569,15 @@ void registerProjectSerializers(project::ComponentSerializerRegistry& registry) 
 											   serializeSkeleton, deserializeSkeleton, remapSkeleton,
 											   {}, resolveSkeleton);
 	project::addSerializer<ecs::CAnimBind>(registry, "AnimBind", "rig.anim.bind", serializeBind,
-										   deserializeBind);
+										   deserializeBind, {}, {}, {}, {}, convertBindFrame);
 	project::addSerializer<ecs::CAnimSkin>(registry, "AnimSkin", "rig.anim.skin", serializeSkin,
-										   deserializeSkin, remapSkin, {}, resolveSkin);
+										   deserializeSkin, remapSkin, {}, resolveSkin, {},
+										   convertSkinFrame);
 	project::addSerializer<ecs::CAnimClip>(registry, "AnimClip", "rig.anim.clip", serializeClip,
 										   deserializeClip);
 	project::addSerializer<ecs::CAnimTrack>(registry, "AnimTrack", "rig.anim.track", serializeTrack,
-											deserializeTrack, remapTrack, {}, resolveTrack);
+											deserializeTrack, remapTrack, {}, resolveTrack, {},
+											convertTrackFrame);
 }
 
 } // namespace anim

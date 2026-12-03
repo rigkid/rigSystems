@@ -42,6 +42,7 @@
 #include "CRenderVisibility.h"
 #include "CRing.h"
 #include "CSelectable.h"
+#include "CSpatialFrame.h"
 #include "CSpline.h"
 #include "CSpline3d.h"
 #include "CStar.h"
@@ -2537,19 +2538,67 @@ bool deserializeCurve(entt::registry& reg, entt::entity e, const ordered_json& j
 }
 
 /**
+ * @brief `rig.spatial.frame` from `CSpatialFrame`.
+ * @details Always writes every required field for the chosen `space` (`2d` or `3d`).
+ */
+bool serializeSpatialFrame(entt::registry& reg, entt::entity e, project::ordered_json& j) {
+	if (!reg.all_of<ecs::CSpatialFrame>(e)) {
+		return false;
+	}
+	const auto& f = reg.get<ecs::CSpatialFrame>(e);
+	j["space"] = ecs::CSpatialFrame::spaceToId(f.space);
+	j["unit"] = f.unit.empty() ? std::string("m") : f.unit;
+	if (f.space == ecs::CSpatialFrame::kSpace2D) {
+		j["right"] = ecs::CSpatialFrame::axisToId(f.right);
+		j["up"] = ecs::CSpatialFrame::axisToId(f.up);
+	} else {
+		j["handedness"] = ecs::CSpatialFrame::handedToId(f.handedness);
+		j["up"] = ecs::CSpatialFrame::axisToId(f.up);
+		j["forward"] = ecs::CSpatialFrame::axisToId(f.forward);
+	}
+	j["frontFace"] = ecs::CSpatialFrame::frontToId(f.frontFace);
+	return true;
+}
+
+bool deserializeSpatialFrame(entt::registry& reg, entt::entity e, const project::ordered_json& j) {
+	if (!j.is_object() || !j.contains("space") || !j["space"].is_string()) {
+		return false;
+	}
+	ecs::CSpatialFrame f;
+	f.space = ecs::CSpatialFrame::spaceFromId(j["space"].get<std::string>());
+	if (j.contains("unit") && j["unit"].is_string()) {
+		f.unit = j["unit"].get<std::string>();
+	}
+	if (j.contains("up") && j["up"].is_string()) {
+		f.up = ecs::CSpatialFrame::axisFromId(j["up"].get<std::string>());
+	}
+	if (j.contains("right") && j["right"].is_string()) {
+		f.right = ecs::CSpatialFrame::axisFromId(j["right"].get<std::string>());
+	}
+	if (j.contains("forward") && j["forward"].is_string()) {
+		f.forward = ecs::CSpatialFrame::axisFromId(j["forward"].get<std::string>());
+	}
+	if (j.contains("handedness") && j["handedness"].is_string()) {
+		f.handedness = ecs::CSpatialFrame::handedFromId(j["handedness"].get<std::string>());
+	}
+	if (j.contains("frontFace") && j["frontFace"].is_string()) {
+		f.frontFace = ecs::CSpatialFrame::frontFromId(j["frontFace"].get<std::string>());
+	}
+	reg.emplace_or_replace<ecs::CSpatialFrame>(e, std::move(f));
+	return true;
+}
+
+/**
  * @brief `rig.spatial.anchor` from `CAnchor`.
- * @details Top-left / min / zero offset is what an absent component means, so
- * that value writes nothing. `height` and `offset` travel only when they leave
- * those defaults.
+ * @details Always writes `point` when the component is present (no silent
+ * top-left omission: `rig.layout.page` requires `rig.spatial.anchor` on the
+ * wire). `height` and `offset` travel only when they leave their defaults.
  */
 bool serializeAnchor(entt::registry& reg, entt::entity e, project::ordered_json& j) {
 	if (!reg.all_of<ecs::CAnchor>(e)) {
 		return false;
 	}
 	const auto& a = reg.get<ecs::CAnchor>(e);
-	if (a.isDefault()) {
-		return false;
-	}
 	j["point"] = ecs::CAnchor::pointToId(a.point);
 	if (a.height != ecs::CAnchor::kHeightMin) {
 		j["height"] = ecs::CAnchor::heightToId(a.height);
@@ -2585,6 +2634,8 @@ void registerInto(project::ComponentSerializerRegistry& registry) {
 	// Contract schemas where one exists; x.rigkit.* where the concept is ours.
 	addSerializer<ecs::CTransform>(registry, "Transform", "rig.spatial.transform",
 								   serializeTransform, deserializeTransform);
+	addSerializer<ecs::CSpatialFrame>(registry, "SpatialFrame", "rig.spatial.frame",
+									  serializeSpatialFrame, deserializeSpatialFrame);
 	addSerializer<ecs::CRelationship>(registry, "Relationship", "rig.spatial.relationship",
 									  serializeRelationship, deserializeRelationship);
 	addSerializer<ecs::CAnchor>(registry, "Anchor", "rig.spatial.anchor", serializeAnchor,
