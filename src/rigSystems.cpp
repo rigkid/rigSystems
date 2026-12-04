@@ -2,6 +2,7 @@
 
 #include "core/RigKitEngine.h"
 #include "core/canvas/MCanvas.h"
+#include "core/pack/MPack.h"
 #include "core/pack/PackRegistry.h"
 #include "ecs/MEcs.h"
 #include "ecs/SystemRegistry.h"
@@ -53,8 +54,18 @@ void rigSystems::setup() {
 
 	if (auto* doc = getPack<rigProject>("rigProject")) {
 		project::registerComponentSerializers(doc->serializer().registry());
-		anim::registerProjectSerializers(doc->serializer().registry());
-		spdlog::info("[rigSystems] filed floor and anim .rig codecs");
+		// Anim / mod codecs need the data pack's registerComponent catalog.
+		// pack.json lists rigAnimComponent; still gate so a bare registerPack of
+		// rigSystems alone does not file schemas for unregistered types.
+		const bool haveAnim =
+			engine->getPackManager() && engine->getPackManager()->getPack("rigAnimComponent");
+		if (haveAnim) {
+			anim::registerProjectSerializers(doc->serializer().registry());
+			spdlog::info("[rigSystems] filed floor and anim .rig codecs");
+		} else {
+			spdlog::info("[rigSystems] filed floor .rig codecs (rigAnimComponent not loaded - "
+						 "anim codecs skipped)");
+		}
 	} else {
 		spdlog::warn("[rigSystems] rigProject not loaded - floor / anim .rig codecs skipped");
 	}
