@@ -144,9 +144,11 @@ void orbitApply(rigkit::MEcs& ecs, entt::entity cam) {
 	const glm::vec3 toTarget = orbit.target - eye;
 	const float len = glm::length(toTarget);
 	if (len > 1e-6f && std::abs(glm::dot(toTarget / len, up)) > 0.995f) {
-		// Looking along worldUp (Top / Bottom) - pick a stable screen-up.
-		up = orbit.worldUp == rigkit::ecs::COrbitDrive::WorldUp::Z ? glm::vec3{0.f, 1.f, 0.f}
-																   : glm::vec3{0.f, 0.f, -1.f};
+		// Looking along worldUp (Top / Bottom) - worldUp is collinear with the
+		// look axis, so lookAt would discard yaw. Use the spherical screen-up
+		// so a Top tumble still spins the sheet.
+		glm::vec3 unusedRight{};
+		orbitViewAxes(orbit, unusedRight, up);
 	}
 	lookAt(ecs.getComponent<rigkit::ecs::CTransform>(cam), eye, orbit.target, up);
 	syncOrbitClips(ecs, cam, orbit);
@@ -218,11 +220,24 @@ void orbitNavigate(rigkit::MEcs& ecs, entt::entity cam, const OrbitNavFrame& fra
 				glm::vec3 right{};
 				glm::vec3 up{};
 				orbitViewAxes(orbit, right, up);
-				const float worldPerPixel =
-					viewMmPerPixel(ecs.hasComponent<rigkit::ecs::CCamera>(cam)
-									   ? &ecs.getComponent<rigkit::ecs::CCamera>(cam)
-									   : nullptr,
-								   orbit.radius, frame.viewH);
+				const rigkit::ecs::CCamera* camPod =
+					ecs.hasComponent<rigkit::ecs::CCamera>(cam)
+						? &ecs.getComponent<rigkit::ecs::CCamera>(cam)
+						: nullptr;
+				// Truck at the further of the orbit standoff and the press
+				// pivot. Zoom-to-cursor can leave radius smaller than the
+				// wall under the pointer; scaling only by radius then makes
+				// the visible surface crawl. A nearer pivot stays at radius
+				// so a close hit does not freeze the truck.
+				float dist = orbit.radius;
+				if (state.havePivot && ecs.hasComponent<rigkit::ecs::CTransform>(cam)) {
+					const float pivotDist = glm::length(
+						ecs.getComponent<rigkit::ecs::CTransform>(cam).position - state.pivot);
+					if (pivotDist > 1e-4f) {
+						dist = std::max(dist, pivotDist);
+					}
+				}
+				const float worldPerPixel = viewMmPerPixel(camPod, dist, frame.viewH);
 				orbit.target +=
 					orbitTruckDelta(frame.presentOrigin, right, up, dx, dy, worldPerPixel);
 			} else {

@@ -32,7 +32,10 @@ constexpr float kOrbitPitchLimit = 1.551f;
  * @details Read GLFW / ImGui in the app, then fill this. `orbit` tumbles around
  * `COrbitDrive::target`. `pan` is truck + pedestal (slide target on the view
  * plane). With `viewH` set, pan tracks the screen so DPI and zoom stay natural;
- * otherwise it uses a radius heuristic. `dolly` / `wheel` zoom: perspective
+ * otherwise it uses a radius heuristic. Pan depth is the further of
+ * `COrbitDrive::radius` and the press `pivot` (when `havePivot`), so a
+ * zoom-to-cursor that left the standoff short of the wall under the pointer
+ * does not crawl, and a near hit does not freeze the truck. `dolly` / `wheel` zoom: perspective
  * dollies `radius`; orthographic scales `CCamera::orthoHeight` and leaves
  * `radius` as the clip standoff. A notch is 10% at overview scale and grows
  * as millimetres per pixel fall, so a close view does not stall. Tumble
@@ -102,7 +105,7 @@ void orbitNavigate(rigkit::MEcs& ecs, entt::entity cam, const OrbitNavFrame& fra
  * @details Writes near / far from the standoff so a zoom cannot hide the
  * scene behind the clip planes, and so perspective keeps its depth steps
  * on the subject instead of the empty gap in front of it. `lookAt` uses
- * `worldUp`.
+ * `worldUp`, except at Top / Bottom where the spherical screen-up keeps yaw.
  */
 void orbitApply(rigkit::MEcs& ecs, entt::entity cam);
 
