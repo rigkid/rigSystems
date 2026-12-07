@@ -22,6 +22,7 @@
 #include "CLine.h"
 #include "CMesh.h"
 #include "CNurbsSurface.h"
+#include "COrbitDrive.h"
 #include "CPaintClip.h"
 #include "CPaintFilter.h"
 #include "CPaintFilterStep.h"
@@ -2625,6 +2626,40 @@ bool deserializeAnchor(entt::registry& reg, entt::entity e, const project::order
 	return true;
 }
 
+bool serializeOrbitDrive(entt::registry& reg, entt::entity e, project::ordered_json& j) {
+	if (!reg.all_of<ecs::COrbitDrive>(e)) {
+		return false;
+	}
+	const auto& o = reg.get<ecs::COrbitDrive>(e);
+	j["speed"] = o.speed;
+	j["radius"] = o.radius;
+	j["height"] = o.height;
+	j["pitch"] = o.pitch;
+	j["yaw"] = o.yaw;
+	j["enabled"] = o.enabled;
+	j["target"] = vec3ToJson(o.target);
+	j["worldUp"] = o.worldUp == ecs::COrbitDrive::WorldUp::Z ? "z" : "y";
+	return true;
+}
+
+bool deserializeOrbitDrive(entt::registry& reg, entt::entity e, const project::ordered_json& j) {
+	ecs::COrbitDrive o;
+	o.speed = j.value("speed", o.speed);
+	o.radius = j.value("radius", o.radius);
+	o.height = j.value("height", o.height);
+	o.pitch = j.value("pitch", o.pitch);
+	o.yaw = j.value("yaw", o.yaw);
+	o.enabled = j.value("enabled", o.enabled);
+	if (j.contains("target")) {
+		o.target = vec3FromJson(j["target"], o.target);
+	}
+	const std::string up = j.value("worldUp", std::string{"y"});
+	o.worldUp =
+		(up == "z" || up == "Z") ? ecs::COrbitDrive::WorldUp::Z : ecs::COrbitDrive::WorldUp::Y;
+	reg.emplace_or_replace<ecs::COrbitDrive>(e, o);
+	return true;
+}
+
 void registerInto(project::ComponentSerializerRegistry& registry) {
 	using project::addBoolMemberSerializer;
 	using project::addMarkerSerializer;
@@ -2754,6 +2789,8 @@ void registerInto(project::ComponentSerializerRegistry& registry) {
 	// No Contract schema covers these yet, so they travel as host extensions.
 	addSerializer<ecs::CGuide>(registry, "Guide", "x.rigkit.guide", serializeGuide,
 							   deserializeGuide);
+	addSerializer<ecs::COrbitDrive>(registry, "OrbitDrive", "x.rigkit.orbit_drive",
+									serializeOrbitDrive, deserializeOrbitDrive);
 	addSerializer<ecs::CIndexedAtlas>(registry, "IndexedAtlas", "x.rigkit.indexed_atlas",
 									  serializeIndexedAtlas, deserializeIndexedAtlas);
 	addSerializer<ecs::CFaceSelection>(registry, "FaceSelection", "x.rigkit.face_selection",
