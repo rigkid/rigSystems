@@ -26,6 +26,7 @@
 #include "CPaintClip.h"
 #include "CPaintFilter.h"
 #include "CPaintFilterStep.h"
+#include "CPaintLibrary.h"
 #include "CPaintMarker.h"
 #include "CPaintMarkers.h"
 #include "CPaintMask.h"
@@ -2480,6 +2481,79 @@ bool deserializePaintFilterStep(entt::registry& reg, entt::entity e, const order
 	return true;
 }
 
+ordered_json gradientToJson(const ecs::CGradient& g) {
+	ordered_json j;
+	j["name"] = g.name;
+	j["kind"] = g.kind == ecs::CGradient::Kind::Radial ? "radial" : "linear";
+	j["interp"] = static_cast<int>(g.interp);
+	j["spread"] = static_cast<int>(g.spread);
+	j["angle"] = g.angle;
+	j["center"] = vec2ToJson(g.center);
+	j["innerRadius"] = g.innerRadius;
+	j["outerRadius"] = g.outerRadius;
+	ordered_json stops = ordered_json::array();
+	for (const auto& s : g.stops) {
+		stops.push_back({{"t", s.t}, {"rgba", vec4ToJson(s.rgba)}, {"intensity", s.intensity}});
+	}
+	j["stops"] = std::move(stops);
+	return j;
+}
+
+ecs::CGradient gradientFromJson(const ordered_json& j) {
+	ecs::CGradient g;
+	g.name = j.value("name", g.name);
+	if (j.contains("kind") && j["kind"].is_string()) {
+		g.kind = j["kind"].get<std::string>() == "radial" ? ecs::CGradient::Kind::Radial
+														  : ecs::CGradient::Kind::Linear;
+	}
+	g.interp = static_cast<ecs::CGradient::Interp>(j.value("interp", static_cast<int>(g.interp)));
+	g.spread = static_cast<ecs::CGradient::Spread>(j.value("spread", static_cast<int>(g.spread)));
+	g.angle = j.value("angle", g.angle);
+	if (j.contains("center")) {
+		g.center = vec2FromJson(j["center"], g.center);
+	}
+	g.innerRadius = j.value("innerRadius", g.innerRadius);
+	g.outerRadius = j.value("outerRadius", g.outerRadius);
+	if (j.contains("stops") && j["stops"].is_array()) {
+		for (const auto& s : j["stops"]) {
+			ecs::CGradientStop stop;
+			stop.t = s.value("t", s.value("position", 0.f));
+			if (s.contains("rgba")) {
+				stop.rgba = vec4FromJson(s["rgba"]);
+			} else if (s.contains("color")) {
+				stop.rgba = vec4FromJson(s["color"]);
+			}
+			stop.intensity = s.value("intensity", 1.f);
+			g.stops.push_back(stop);
+		}
+	}
+	return g;
+}
+
+bool serializePaintLibrary(entt::registry& reg, entt::entity e, ordered_json& j) {
+	if (!reg.all_of<ecs::CPaintLibrary>(e)) {
+		return false;
+	}
+	const auto& lib = reg.get<ecs::CPaintLibrary>(e);
+	ordered_json grads = ordered_json::array();
+	for (const auto& g : lib.gradients) {
+		grads.push_back(gradientToJson(g));
+	}
+	j["gradients"] = std::move(grads);
+	return true;
+}
+
+bool deserializePaintLibrary(entt::registry& reg, entt::entity e, const ordered_json& j) {
+	ecs::CPaintLibrary lib;
+	if (j.contains("gradients") && j["gradients"].is_array()) {
+		for (const auto& g : j["gradients"]) {
+			lib.gradients.push_back(gradientFromJson(g));
+		}
+	}
+	reg.emplace_or_replace<ecs::CPaintLibrary>(e, std::move(lib));
+	return true;
+}
+
 bool serializeCurve(entt::registry& reg, entt::entity e, ordered_json& j) {
 	if (!reg.all_of<ecs::CCurve>(e)) {
 		return false;
@@ -2787,6 +2861,8 @@ void registerInto(project::ComponentSerializerRegistry& registry) {
 	addSerializer<ecs::CPalette>(registry, "PaletteShade", "x.rigkit.palette_shade",
 								 serializePaletteShade, deserializePaletteShade);
 	// No Contract schema covers these yet, so they travel as host extensions.
+	addSerializer<ecs::CPaintLibrary>(registry, "PaintLibrary", "x.rigkit.paint_library",
+									  serializePaintLibrary, deserializePaintLibrary);
 	addSerializer<ecs::CGuide>(registry, "Guide", "x.rigkit.guide", serializeGuide,
 							   deserializeGuide);
 	addSerializer<ecs::COrbitDrive>(registry, "OrbitDrive", "x.rigkit.orbit_drive",
