@@ -62,6 +62,11 @@ add_library(${PACK_NAME} STATIC
 	src/SShapeRendering.h
 	src/ComponentSerializers.cpp
 	src/ComponentSerializers.h
+	src/ComponentSerializersDetail.h
+	src/ComponentSerializersGeometry.cpp
+	src/ComponentSerializersRenderScene.cpp
+	src/ComponentSerializersUiTextPaint.cpp
+	src/ComponentSerializersSpatialTail.cpp
 	src/AnimSerializers.cpp
 	src/AnimSerializers.h
 )
