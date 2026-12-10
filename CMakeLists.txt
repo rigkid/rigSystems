@@ -62,11 +62,6 @@ add_library(${PACK_NAME} STATIC
 	src/SShapeRendering.h
 	src/ComponentSerializers.cpp
 	src/ComponentSerializers.h
-	src/ComponentSerializersDetail.h
-	src/ComponentSerializersGeometry.cpp
-	src/ComponentSerializersRenderScene.cpp
-	src/ComponentSerializersUiTextPaint.cpp
-	src/ComponentSerializersSpatialTail.cpp
 	src/AnimSerializers.cpp
 	src/AnimSerializers.h
 )
@@ -77,13 +72,6 @@ endif()
 target_include_directories(${PACK_NAME} PUBLIC
 	$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/src>
 )
-if(MSVC)
-	target_compile_options(${PACK_NAME} PRIVATE /bigobj)
-elseif(MINGW OR (WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"))
-	target_compile_options(${PACK_NAME} PRIVATE -Wa,-mbig-obj)
-elseif(WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-	target_compile_options(${PACK_NAME} PRIVATE -bigobj)
-endif()
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/tools/orbit_nav_smoke.cpp")
 	add_executable(orbit_nav_smoke "${CMAKE_CURRENT_LIST_DIR}/tools/orbit_nav_smoke.cpp")
 	target_link_libraries(orbit_nav_smoke PRIVATE ${PACK_NAME})

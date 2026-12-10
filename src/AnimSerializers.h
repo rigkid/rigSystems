@@ -4,8 +4,8 @@
  * @file
  * @brief Register anim / mod codecs on a document serializer registry.
  * @details Covers tween / LFO / binding plus skeleton / bind / skin / clip /
- * track. Call only when **rigAnimComponent** is loaded so `registerComponent`
- * has announced the types (`rigSystems::setup` gates on that pack).
+ * track. `rigSystems::setup` calls it with `ecs->serializers()`; **rigAnimComponent**
+ * is a declared dependency of that pack.
  */
 
 namespace rigkit {

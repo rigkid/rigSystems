@@ -1,6 +1,8 @@
 #include "AnimSerializers.h"
 
-#include "AddSerializer.h"
+#include "core/TypeJson.h"
+#include "ecs/AddSerializer.h"
+#include "ecs/EntityIdRemap.h"
 #include "CAnimBind.h"
 #include "CAnimClip.h"
 #include "CAnimSkeleton.h"
@@ -9,9 +11,7 @@
 #include "CModBinding.h"
 #include "CModLfo.h"
 #include "CTween.h"
-#include "EntityIdRemap.h"
 #include "SpatialFrameConvert.h"
-#include "core/TypeJson.h"
 
 #include <string>
 #include <unordered_map>
@@ -142,8 +142,8 @@ void remapName(std::string& value,
 	}
 }
 
-void remapBindingContractRefs(entt::registry& reg,
-							  const std::unordered_map<std::string, std::string>& nameByDocumentId) {
+void remapBindingContractRefs(
+	entt::registry& reg, const std::unordered_map<std::string, std::string>& nameByDocumentId) {
 	for (auto e : reg.view<ecs::CModBinding>()) {
 		auto& b = reg.get<ecs::CModBinding>(e);
 		remapName(b.source, nameByDocumentId);
@@ -566,8 +566,8 @@ void registerProjectSerializers(project::ComponentSerializerRegistry& registry) 
 	project::addSerializer<ecs::CTween>(registry, "Tween", "rig.anim.tween", serializeTween,
 										deserializeTween, {}, remapTweenContractRefs);
 	project::addSerializer<ecs::CAnimSkeleton>(registry, "AnimSkeleton", "rig.anim.skeleton",
-											   serializeSkeleton, deserializeSkeleton, remapSkeleton,
-											   {}, resolveSkeleton);
+											   serializeSkeleton, deserializeSkeleton,
+											   remapSkeleton, {}, resolveSkeleton);
 	project::addSerializer<ecs::CAnimBind>(registry, "AnimBind", "rig.anim.bind", serializeBind,
 										   deserializeBind, {}, {}, {}, {}, convertBindFrame);
 	project::addSerializer<ecs::CAnimSkin>(registry, "AnimSkin", "rig.anim.skin", serializeSkin,
