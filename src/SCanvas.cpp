@@ -31,7 +31,7 @@ void SCanvasRender(MEcs& ecs, MCanvas* canvasManager) {
 		return;
 	}
 	if (!canvas->getGraphics()->getRenderer()) {
-		canvas->switchRenderer(RendererType::OpenGL);
+		canvas->switchRenderer(kRendererOpenGL);
 	}
 	IRenderer* renderer = canvas->getGraphics()->getRenderer();
 	if (!renderer) {
